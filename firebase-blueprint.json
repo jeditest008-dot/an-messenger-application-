@@ -1,0 +1,253 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing owner-scoped PII, real name, avatar photo, and FlashScore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "username": {
+          "type": "string",
+          "description": "Unique lowercase handle (3-30 chars, alphanumeric and underscore)."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name shown in chats and stories."
+        },
+        "realName": {
+          "type": "string",
+          "description": "Editable private real name of the user."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional user email address (private to owner)."
+        },
+        "avatarColor": {
+          "type": "integer",
+          "description": "Color index or ARGB integer for user avatar fallback."
+        },
+        "avatarBase64": {
+          "type": "string",
+          "description": "Optional compressed Base64 JPEG profile photo."
+        },
+        "snapScore": {
+          "type": "integer",
+          "description": "Cumulative FlashScore activity counter."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "username",
+        "displayName",
+        "avatarColor",
+        "snapScore",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsernameLookup": {
+      "title": "UsernameLookup",
+      "description": "Public exact-handle lookup record without PII so signed-in users can add friends by @username.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarColor": { "type": "integer" },
+        "avatarBase64": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "username",
+        "displayName",
+        "avatarColor",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Friend request or accepted friendship between two users.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "requesterId": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "requesterUsername": { "type": "string" },
+        "requesterDisplayName": { "type": "string" },
+        "requesterAvatarColor": { "type": "integer" },
+        "requesterAvatarBase64": { "type": "string" },
+        "recipientUsername": { "type": "string" },
+        "recipientDisplayName": { "type": "string" },
+        "recipientAvatarColor": { "type": "integer" },
+        "recipientAvatarBase64": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberUids",
+        "requesterId",
+        "recipientId",
+        "requesterUsername",
+        "requesterDisplayName",
+        "requesterAvatarColor",
+        "recipientUsername",
+        "recipientDisplayName",
+        "recipientAvatarColor",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "1-on-1 or self Snap chat thread metadata with unread snap/chat indicators and streak count.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "creatorId": { "type": "string" },
+        "peerId": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "peerName": { "type": "string" },
+        "creatorAvatarColor": { "type": "integer" },
+        "peerAvatarColor": { "type": "integer" },
+        "creatorAvatarBase64": { "type": "string" },
+        "peerAvatarBase64": { "type": "string" },
+        "lastMessageText": { "type": "string" },
+        "lastMessageType": { "type": "string", "enum": ["text", "snap"] },
+        "lastSenderId": { "type": "string" },
+        "hasUnreadSnapFor": { "type": "string" },
+        "hasUnreadChatFor": { "type": "string" },
+        "streakCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberUids",
+        "creatorId",
+        "peerId",
+        "creatorName",
+        "peerName",
+        "creatorAvatarColor",
+        "peerAvatarColor",
+        "lastMessageText",
+        "lastMessageType",
+        "lastSenderId",
+        "hasUnreadSnapFor",
+        "hasUnreadChatFor",
+        "streakCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SnapMessage": {
+      "title": "SnapMessage",
+      "description": "Ephemeral text chat or timed photo snap inside a conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "messageType": { "type": "string", "enum": ["text", "snap"] },
+        "text": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "filterName": { "type": "string", "enum": ["normal", "sunset", "cyan", "noir"] },
+        "durationSeconds": { "type": "integer" },
+        "savedInChat": { "type": "boolean" },
+        "viewedByUids": { "type": "array" },
+        "expired": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "conversationId",
+        "senderId",
+        "senderName",
+        "memberUids",
+        "messageType",
+        "text",
+        "durationSeconds",
+        "savedInChat",
+        "viewedByUids",
+        "expired",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "Friend-scoped ephemeral photo story shared with the author's friends.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorDisplayName": { "type": "string" },
+        "authorAvatarColor": { "type": "integer" },
+        "authorAvatarBase64": { "type": "string" },
+        "viewerUids": { "type": "array" },
+        "seenByUids": { "type": "array" },
+        "caption": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "filterName": { "type": "string", "enum": ["normal", "sunset", "cyan", "noir"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorId",
+        "authorUsername",
+        "authorDisplayName",
+        "authorAvatarColor",
+        "viewerUids",
+        "seenByUids",
+        "caption",
+        "imageBase64",
+        "filterName",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile with private email, real name, avatar photo, and FlashScore."
+    },
+    "/usernames/{usernameKey}": {
+      "schema": { "$ref": "#/entities/UsernameLookup" },
+      "description": "Public handle registry supporting exact @username friend lookup."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Friend requests and accepted friendships between two users."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Snap chat conversation headers scoped to memberUids."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SnapMessage" },
+      "description": "Ephemeral messages and timed photo snaps inside a conversation."
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/Story" },
+      "description": "Friend-visible photo stories scoped by viewerUids."
+    }
+  }
+}

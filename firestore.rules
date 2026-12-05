@@ -1,0 +1,298 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 30 &&
+             data.username.matches('^[a-z0-9_]+$') &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             (!('realName' in data) || (data.realName is string && data.realName.size() <= 60)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             data.avatarColor is int &&
+             (!('avatarBase64' in data) || (data.avatarBase64 is string && data.avatarBase64.size() <= 150000)) &&
+             data.snapScore is int && data.snapScore >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUsernameLookup(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 30 &&
+             data.username.matches('^[a-z0-9_]+$') &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             data.avatarColor is int &&
+             (!('avatarBase64' in data) || (data.avatarBase64 is string && data.avatarBase64.size() <= 150000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFriendship(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && data.memberUids[1] is string &&
+             data.requesterId is string && isValidId(data.requesterId) &&
+             (data.requesterId in data.memberUids) &&
+             data.recipientId is string && isValidId(data.recipientId) &&
+             (data.recipientId in data.memberUids) &&
+             data.recipientId != data.requesterId &&
+             data.requesterUsername is string && data.requesterUsername.size() >= 3 && data.requesterUsername.size() <= 30 &&
+             data.requesterDisplayName is string && data.requesterDisplayName.size() >= 1 && data.requesterDisplayName.size() <= 50 &&
+             data.requesterAvatarColor is int &&
+             (!('requesterAvatarBase64' in data) || (data.requesterAvatarBase64 is string && data.requesterAvatarBase64.size() <= 150000)) &&
+             data.recipientUsername is string && data.recipientUsername.size() >= 3 && data.recipientUsername.size() <= 30 &&
+             data.recipientDisplayName is string && data.recipientDisplayName.size() >= 1 && data.recipientDisplayName.size() <= 50 &&
+             data.recipientAvatarColor is int &&
+             (!('recipientAvatarBase64' in data) || (data.recipientAvatarBase64 is string && data.recipientAvatarBase64.size() <= 150000)) &&
+             data.status in ['pending', 'accepted'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidConversation(data) {
+      return data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+             data.memberUids[0] is string &&
+             data.creatorId is string && isValidId(data.creatorId) && (data.creatorId in data.memberUids) &&
+             data.peerId is string && isValidId(data.peerId) && (data.peerId in data.memberUids) &&
+             data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 50 &&
+             data.peerName is string && data.peerName.size() >= 1 && data.peerName.size() <= 50 &&
+             data.creatorAvatarColor is int &&
+             data.peerAvatarColor is int &&
+             (!('creatorAvatarBase64' in data) || (data.creatorAvatarBase64 is string && data.creatorAvatarBase64.size() <= 150000)) &&
+             (!('peerAvatarBase64' in data) || (data.peerAvatarBase64 is string && data.peerAvatarBase64.size() <= 150000)) &&
+             data.lastMessageText is string && data.lastMessageText.size() <= 300 &&
+             data.lastMessageType in ['text', 'snap'] &&
+             data.lastSenderId is string && data.lastSenderId.size() <= 128 &&
+             data.hasUnreadSnapFor is string && data.hasUnreadSnapFor.size() <= 128 &&
+             data.hasUnreadChatFor is string && data.hasUnreadChatFor.size() <= 128 &&
+             data.streakCount is int && data.streakCount >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSnapMessage(data) {
+      return data.conversationId is string && isValidId(data.conversationId) &&
+             data.senderId is string && isValidId(data.senderId) &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 50 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+             data.memberUids[0] is string &&
+             data.messageType in ['text', 'snap'] &&
+             data.text is string && data.text.size() <= 1000 &&
+             (!('imageBase64' in data) || (data.imageBase64 is string && data.imageBase64.size() <= 500000)) &&
+             (!('filterName' in data) || (data.filterName is string && data.filterName in ['normal', 'sunset', 'cyan', 'noir'])) &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 15 &&
+             data.savedInChat is bool &&
+             data.viewedByUids is list && data.viewedByUids.size() <= 2 &&
+             (data.viewedByUids.size() == 0 || data.viewedByUids[0] is string) &&
+             data.expired is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStory(data) {
+      return data.authorId is string && isValidId(data.authorId) &&
+             data.authorUsername is string && data.authorUsername.size() >= 3 && data.authorUsername.size() <= 30 &&
+             data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 50 &&
+             data.authorAvatarColor is int &&
+             (!('authorAvatarBase64' in data) || (data.authorAvatarBase64 is string && data.authorAvatarBase64.size() <= 150000)) &&
+             data.viewerUids is list && data.viewerUids.size() >= 1 && data.viewerUids.size() <= 50 &&
+             data.viewerUids[0] is string && (data.authorId in data.viewerUids) &&
+             data.seenByUids is list && data.seenByUids.size() <= 50 &&
+             (data.seenByUids.size() == 0 || data.seenByUids[0] is string) &&
+             data.caption is string && data.caption.size() <= 300 &&
+             data.imageBase64 is string && data.imageBase64.size() >= 1 && data.imageBase64.size() <= 500000 &&
+             data.filterName in ['normal', 'sunset', 'cyan', 'noir'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- 1. USERS (Owner-only PII isolation) ---
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'username', 'displayName', 'avatarColor', 'snapScore', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'realName', 'email', 'avatarColor', 'avatarBase64', 'snapScore', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'realName', 'avatarColor', 'avatarBase64', 'snapScore', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- 2. USERNAMES (Public exact-handle lookup, no list scraping) ---
+    match /usernames/{usernameKey} {
+      allow get: if isSignedIn() && isValidId(usernameKey);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(usernameKey) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().username == usernameKey &&
+                       incoming().keys().hasAll(['userId', 'username', 'displayName', 'avatarColor', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'avatarColor', 'avatarBase64', 'createdAt', 'updatedAt']) &&
+                       isValidUsernameLookup(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(usernameKey) &&
+                       isValidUsernameLookup(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().username == existing().username &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarColor', 'avatarBase64', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(usernameKey) && existing().userId == request.auth.uid;
+    }
+
+    // --- 3. FRIENDSHIPS ---
+    match /friendships/{friendshipId} {
+      allow get: if isSignedIn() && isValidId(friendshipId) && (request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(friendshipId) &&
+                       incoming().requesterId == request.auth.uid &&
+                       (request.auth.uid in incoming().memberUids) &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll(['memberUids', 'requesterId', 'recipientId', 'requesterUsername', 'requesterDisplayName', 'requesterAvatarColor', 'recipientUsername', 'recipientDisplayName', 'recipientAvatarColor', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUids', 'requesterId', 'recipientId', 'requesterUsername', 'requesterDisplayName', 'requesterAvatarColor', 'requesterAvatarBase64', 'recipientUsername', 'recipientDisplayName', 'recipientAvatarColor', 'recipientAvatarBase64', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidFriendship(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(friendshipId) &&
+                       isValidFriendship(incoming()) &&
+                       existing().status == 'pending' &&
+                       request.auth.uid == existing().recipientId &&
+                       incoming().status == 'accepted' &&
+                       incoming().requesterId == existing().requesterId &&
+                       incoming().recipientId == existing().recipientId &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(friendshipId) && (request.auth.uid in existing().memberUids);
+    }
+
+    // --- 4. CONVERSATIONS & MESSAGES ---
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() && isValidId(conversationId) && (request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(conversationId) &&
+                       incoming().creatorId == request.auth.uid &&
+                       (request.auth.uid in incoming().memberUids) &&
+                       incoming().keys().hasAll(['memberUids', 'creatorId', 'peerId', 'creatorName', 'peerName', 'creatorAvatarColor', 'peerAvatarColor', 'lastMessageText', 'lastMessageType', 'lastSenderId', 'hasUnreadSnapFor', 'hasUnreadChatFor', 'streakCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUids', 'creatorId', 'peerId', 'creatorName', 'peerName', 'creatorAvatarColor', 'peerAvatarColor', 'creatorAvatarBase64', 'peerAvatarBase64', 'lastMessageText', 'lastMessageType', 'lastSenderId', 'hasUnreadSnapFor', 'hasUnreadChatFor', 'streakCount', 'createdAt', 'updatedAt']) &&
+                       isValidConversation(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(conversationId) &&
+                       isValidConversation(incoming()) &&
+                       (request.auth.uid in existing().memberUids) &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().creatorId == existing().creatorId &&
+                       incoming().peerId == existing().peerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageType', 'lastSenderId', 'hasUnreadSnapFor', 'hasUnreadChatFor', 'streakCount', 'updatedAt']) ||
+                         (existing().memberUids.size() == 1 && incoming().diff(existing()).affectedKeys().hasOnly(['creatorName', 'peerName', 'creatorAvatarColor', 'peerAvatarColor', 'creatorAvatarBase64', 'peerAvatarBase64', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(conversationId) && (request.auth.uid in existing().memberUids);
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && (request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() && isValidId(conversationId) && (request.auth.uid in resource.data.memberUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(conversationId) &&
+                         isValidId(messageId) &&
+                         incoming().senderId == request.auth.uid &&
+                         (request.auth.uid in incoming().memberUids) &&
+                         incoming().conversationId == conversationId &&
+                         incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'memberUids', 'messageType', 'text', 'durationSeconds', 'savedInChat', 'viewedByUids', 'expired', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'memberUids', 'messageType', 'text', 'imageBase64', 'filterName', 'durationSeconds', 'savedInChat', 'viewedByUids', 'expired', 'createdAt', 'updatedAt']) &&
+                         isValidSnapMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                         (request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberUids);
+
+        allow update: if isSignedIn() &&
+                         isValidId(conversationId) &&
+                         isValidId(messageId) &&
+                         isValidSnapMessage(incoming()) &&
+                         (request.auth.uid in existing().memberUids) &&
+                         incoming().senderId == existing().senderId &&
+                         incoming().conversationId == existing().conversationId &&
+                         incoming().memberUids == existing().memberUids &&
+                         incoming().messageType == existing().messageType &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['viewedByUids', 'expired', 'imageBase64', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['savedInChat', 'updatedAt'])
+                         );
+
+        allow delete: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && (request.auth.uid in existing().memberUids);
+      }
+    }
+
+    // --- 5. STORIES ---
+    match /stories/{storyId} {
+      allow get: if isSignedIn() && isValidId(storyId) && (request.auth.uid in existing().viewerUids);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.viewerUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(storyId) &&
+                       incoming().authorId == request.auth.uid &&
+                       (request.auth.uid in incoming().viewerUids) &&
+                       incoming().keys().hasAll(['authorId', 'authorUsername', 'authorDisplayName', 'authorAvatarColor', 'viewerUids', 'seenByUids', 'caption', 'imageBase64', 'filterName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorUsername', 'authorDisplayName', 'authorAvatarColor', 'authorAvatarBase64', 'viewerUids', 'seenByUids', 'caption', 'imageBase64', 'filterName', 'createdAt', 'updatedAt']) &&
+                       isValidStory(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(storyId) &&
+                       isValidStory(incoming()) &&
+                       (request.auth.uid in existing().viewerUids) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (request.auth.uid == existing().authorId && incoming().diff(existing()).affectedKeys().hasOnly(['viewerUids', 'caption', 'updatedAt'])) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['seenByUids', 'updatedAt'])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(storyId) && existing().authorId == request.auth.uid;
+    }
+  }
+}

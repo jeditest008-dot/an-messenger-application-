@@ -1,0 +1,6 @@
+{
+  "name": "FlashChat",
+  "description": "Ephemeral photo snaps, disappearing chats, and stories with friends.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
