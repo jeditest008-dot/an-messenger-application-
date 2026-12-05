@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -225,6 +226,22 @@ fun SnapStatusLine(
                     text = if (sentByMe) "Delivered Snap" else "Opened Snap",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+                    maxLines = 1
+                )
+            }
+            conversation.lastMessageType == "video" -> {
+                Icon(
+                    imageVector = Icons.Default.Videocam,
+                    contentDescription = "Video status",
+                    tint = FlashYellow,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = if (hasUnreadChat) "New Video · ${conversation.lastMessageText}" else conversation.lastMessageText,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = if (hasUnreadChat) FlashYellow else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (hasUnreadChat) FontWeight.Bold else FontWeight.Normal
                     ),
                     maxLines = 1
                 )

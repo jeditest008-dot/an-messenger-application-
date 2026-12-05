@@ -34,7 +34,10 @@ service cloud.firestore {
              (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
              data.avatarColor is int &&
              (!('avatarBase64' in data) || (data.avatarBase64 is string && data.avatarBase64.size() <= 150000)) &&
+             (!('bannerKey' in data) || (data.bannerKey is string && data.bannerKey in ['midnight_flash', 'neon_sunset', 'cyber_aurora', 'emerald_wave', 'golden_grid', 'obsidian_carbon', 'custom'])) &&
+             (!('bannerBase64' in data) || (data.bannerBase64 is string && data.bannerBase64.size() <= 350000)) &&
              data.snapScore is int && data.snapScore >= 0 &&
+             (!('favoriteFriendUids' in data) || (data.favoriteFriendUids is list && data.favoriteFriendUids.size() <= 200 && (data.favoriteFriendUids.size() == 0 || data.favoriteFriendUids[0] is string))) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -46,6 +49,8 @@ service cloud.firestore {
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
              data.avatarColor is int &&
              (!('avatarBase64' in data) || (data.avatarBase64 is string && data.avatarBase64.size() <= 150000)) &&
+             (!('bannerKey' in data) || (data.bannerKey is string && data.bannerKey in ['midnight_flash', 'neon_sunset', 'cyber_aurora', 'emerald_wave', 'golden_grid', 'obsidian_carbon', 'custom'])) &&
+             (!('bannerBase64' in data) || (data.bannerBase64 is string && data.bannerBase64.size() <= 350000)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -83,11 +88,13 @@ service cloud.firestore {
              (!('creatorAvatarBase64' in data) || (data.creatorAvatarBase64 is string && data.creatorAvatarBase64.size() <= 150000)) &&
              (!('peerAvatarBase64' in data) || (data.peerAvatarBase64 is string && data.peerAvatarBase64.size() <= 150000)) &&
              data.lastMessageText is string && data.lastMessageText.size() <= 300 &&
-             data.lastMessageType in ['text', 'snap'] &&
+             data.lastMessageType in ['text', 'snap', 'video'] &&
              data.lastSenderId is string && data.lastSenderId.size() <= 128 &&
              data.hasUnreadSnapFor is string && data.hasUnreadSnapFor.size() <= 128 &&
              data.hasUnreadChatFor is string && data.hasUnreadChatFor.size() <= 128 &&
              data.streakCount is int && data.streakCount >= 0 &&
+             (!('wallpaperKey' in data) || (data.wallpaperKey is string && data.wallpaperKey in ['default', 'midnight', 'sunset', 'ocean', 'aurora', 'emerald', 'custom'])) &&
+             (!('wallpaperBase64' in data) || (data.wallpaperBase64 is string && data.wallpaperBase64.size() <= 400000)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -98,15 +105,19 @@ service cloud.firestore {
              data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 50 &&
              data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
              data.memberUids[0] is string &&
-             data.messageType in ['text', 'snap'] &&
+             data.messageType in ['text', 'snap', 'video'] &&
              data.text is string && data.text.size() <= 1000 &&
              (!('imageBase64' in data) || (data.imageBase64 is string && data.imageBase64.size() <= 500000)) &&
+             (!('framesBase64' in data) || (data.framesBase64 is list && data.framesBase64.size() <= 8 && (data.framesBase64.size() == 0 || data.framesBase64[0] is string))) &&
              (!('filterName' in data) || (data.filterName is string && data.filterName in ['normal', 'sunset', 'cyan', 'noir'])) &&
              data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 15 &&
              data.savedInChat is bool &&
              data.viewedByUids is list && data.viewedByUids.size() <= 2 &&
              (data.viewedByUids.size() == 0 || data.viewedByUids[0] is string) &&
              data.expired is bool &&
+             (!('replyToMessageId' in data) || (data.replyToMessageId is string && data.replyToMessageId.size() <= 128)) &&
+             (!('replyToSenderName' in data) || (data.replyToSenderName is string && data.replyToSenderName.size() <= 50)) &&
+             (!('replyToPreviewText' in data) || (data.replyToPreviewText is string && data.replyToPreviewText.size() <= 200)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -124,6 +135,103 @@ service cloud.firestore {
              data.caption is string && data.caption.size() <= 300 &&
              data.imageBase64 is string && data.imageBase64.size() >= 1 && data.imageBase64.size() <= 500000 &&
              data.filterName in ['normal', 'sunset', 'cyan', 'noir'] &&
+             (!('songId' in data) || (data.songId is string && data.songId.size() <= 64)) &&
+             (!('songTitle' in data) || (data.songTitle is string && data.songTitle.size() <= 100)) &&
+             (!('songArtist' in data) || (data.songArtist is string && data.songArtist.size() <= 100)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReel(data) {
+      return data.authorId is string && isValidId(data.authorId) &&
+             data.authorUsername is string && data.authorUsername.size() >= 3 && data.authorUsername.size() <= 30 &&
+             data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 50 &&
+             data.authorAvatarColor is int &&
+             (!('authorAvatarBase64' in data) || (data.authorAvatarBase64 is string && data.authorAvatarBase64.size() <= 150000)) &&
+             data.caption is string && data.caption.size() <= 300 &&
+             data.imageBase64 is string && data.imageBase64.size() >= 1 && data.imageBase64.size() <= 500000 &&
+             data.framesBase64 is list && data.framesBase64.size() <= 8 &&
+             (data.framesBase64.size() == 0 || data.framesBase64[0] is string) &&
+             data.mediaKind in ['photo', 'video'] &&
+             data.filterName in ['normal', 'sunset', 'cyan', 'noir'] &&
+             data.durationSeconds is int && data.durationSeconds >= 1 && data.durationSeconds <= 15 &&
+             (!('songId' in data) || (data.songId is string && data.songId.size() <= 64)) &&
+             (!('songTitle' in data) || (data.songTitle is string && data.songTitle.size() <= 100)) &&
+             (!('songArtist' in data) || (data.songArtist is string && data.songArtist.size() <= 100)) &&
+             data.likedByUids is list && data.likedByUids.size() <= 500 &&
+             (data.likedByUids.size() == 0 || data.likedByUids[0] is string) &&
+             data.likeCount is int && data.likeCount >= 0 &&
+             (!('commentCount' in data) || (data.commentCount is int && data.commentCount >= 0)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReelComment(data) {
+      return data.reelId is string && isValidId(data.reelId) &&
+             data.authorId is string && isValidId(data.authorId) &&
+             data.authorUsername is string && data.authorUsername.size() >= 3 && data.authorUsername.size() <= 30 &&
+             data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 50 &&
+             data.authorAvatarColor is int &&
+             (!('authorAvatarBase64' in data) || (data.authorAvatarBase64 is string && data.authorAvatarBase64.size() <= 150000)) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 300 &&
+             (!('replyToCommentId' in data) || (data.replyToCommentId is string && data.replyToCommentId.size() <= 128)) &&
+             (!('replyToUsername' in data) || (data.replyToUsername is string && data.replyToUsername.size() <= 30)) &&
+             (!('replyToText' in data) || (data.replyToText is string && data.replyToText.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFollow(data) {
+      return data.followerId is string && isValidId(data.followerId) &&
+             data.followedId is string && isValidId(data.followedId) &&
+             data.followerId != data.followedId &&
+             data.followerUsername is string && data.followerUsername.size() >= 3 && data.followerUsername.size() <= 30 &&
+             data.followedUsername is string && data.followedUsername.size() >= 3 && data.followedUsername.size() <= 30 &&
+             data.followedDisplayName is string && data.followedDisplayName.size() >= 1 && data.followedDisplayName.size() <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCallSession(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+             data.memberUids[0] is string && data.memberUids[1] is string &&
+             data.callerId is string && isValidId(data.callerId) && (data.callerId in data.memberUids) &&
+             data.calleeId is string && isValidId(data.calleeId) && (data.calleeId in data.memberUids) &&
+             data.callerId != data.calleeId &&
+             data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 50 &&
+             data.calleeName is string && data.calleeName.size() >= 1 && data.calleeName.size() <= 50 &&
+             data.callerAvatarColor is int &&
+             data.calleeAvatarColor is int &&
+             (!('callerAvatarBase64' in data) || (data.callerAvatarBase64 is string && data.callerAvatarBase64.size() <= 150000)) &&
+             (!('calleeAvatarBase64' in data) || (data.calleeAvatarBase64 is string && data.calleeAvatarBase64.size() <= 150000)) &&
+             data.callType in ['audio', 'video'] &&
+             data.status in ['ringing', 'active', 'ended', 'declined', 'missed'] &&
+             data.callerMicEnabled is bool &&
+             data.callerCameraEnabled is bool &&
+             data.calleeMicEnabled is bool &&
+             data.calleeCameraEnabled is bool &&
+             (!('callerFrameBase64' in data) || (data.callerFrameBase64 is string && data.callerFrameBase64.size() <= 150000)) &&
+             (!('calleeFrameBase64' in data) || (data.calleeFrameBase64 is string && data.calleeFrameBase64.size() <= 150000)) &&
+             (!('callerAudioBase64' in data) || (data.callerAudioBase64 is string && data.callerAudioBase64.size() <= 100000)) &&
+             (!('calleeAudioBase64' in data) || (data.calleeAudioBase64 is string && data.calleeAudioBase64.size() <= 100000)) &&
+             data.callerAudioSeq is int && data.callerAudioSeq >= 0 &&
+             data.calleeAudioSeq is int && data.calleeAudioSeq >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserLocation(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 30 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             data.avatarColor is int &&
+             (!('avatarBase64' in data) || (data.avatarBase64 is string && data.avatarBase64.size() <= 150000)) &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             (!('cityLabel' in data) || (data.cityLabel is string && data.cityLabel.size() <= 80)) &&
+             (!('moodStatus' in data) || (data.moodStatus is string && data.moodStatus.size() <= 40)) &&
+             data.viewerUids is list && data.viewerUids.size() >= 1 && data.viewerUids.size() <= 50 &&
+             data.viewerUids[0] is string && (data.userId in data.viewerUids) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -137,7 +245,7 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'username', 'displayName', 'avatarColor', 'snapScore', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'realName', 'email', 'avatarColor', 'avatarBase64', 'snapScore', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'realName', 'email', 'avatarColor', 'avatarBase64', 'bannerKey', 'bannerBase64', 'snapScore', 'favoriteFriendUids', 'createdAt', 'updatedAt']) &&
                        isValidUserProfile(incoming());
 
       allow update: if isSignedIn() &&
@@ -146,7 +254,7 @@ service cloud.firestore {
                        isValidUserProfile(incoming()) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'realName', 'avatarColor', 'avatarBase64', 'snapScore', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'realName', 'avatarColor', 'avatarBase64', 'bannerKey', 'bannerBase64', 'snapScore', 'favoriteFriendUids', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
@@ -161,7 +269,7 @@ service cloud.firestore {
                        incoming().userId == request.auth.uid &&
                        incoming().username == usernameKey &&
                        incoming().keys().hasAll(['userId', 'username', 'displayName', 'avatarColor', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'avatarColor', 'avatarBase64', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'avatarColor', 'avatarBase64', 'bannerKey', 'bannerBase64', 'createdAt', 'updatedAt']) &&
                        isValidUsernameLookup(incoming());
 
       allow update: if isSignedIn() &&
@@ -171,14 +279,14 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().username == existing().username &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarColor', 'avatarBase64', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarColor', 'avatarBase64', 'bannerKey', 'bannerBase64', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(usernameKey) && existing().userId == request.auth.uid;
     }
 
     // --- 3. FRIENDSHIPS ---
     match /friendships/{friendshipId} {
-      allow get: if isSignedIn() && isValidId(friendshipId) && (request.auth.uid in existing().memberUids);
+      allow get: if isSignedIn() && isValidId(friendshipId) && (resource == null || request.auth.uid in existing().memberUids);
       allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
 
       allow create: if isSignedIn() &&
@@ -207,7 +315,7 @@ service cloud.firestore {
 
     // --- 4. CONVERSATIONS & MESSAGES ---
     match /conversations/{conversationId} {
-      allow get: if isSignedIn() && isValidId(conversationId) && (request.auth.uid in existing().memberUids);
+      allow get: if isSignedIn() && isValidId(conversationId) && (resource == null || request.auth.uid in existing().memberUids);
       allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
 
       allow create: if isSignedIn() &&
@@ -215,7 +323,7 @@ service cloud.firestore {
                        incoming().creatorId == request.auth.uid &&
                        (request.auth.uid in incoming().memberUids) &&
                        incoming().keys().hasAll(['memberUids', 'creatorId', 'peerId', 'creatorName', 'peerName', 'creatorAvatarColor', 'peerAvatarColor', 'lastMessageText', 'lastMessageType', 'lastSenderId', 'hasUnreadSnapFor', 'hasUnreadChatFor', 'streakCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['memberUids', 'creatorId', 'peerId', 'creatorName', 'peerName', 'creatorAvatarColor', 'peerAvatarColor', 'creatorAvatarBase64', 'peerAvatarBase64', 'lastMessageText', 'lastMessageType', 'lastSenderId', 'hasUnreadSnapFor', 'hasUnreadChatFor', 'streakCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUids', 'creatorId', 'peerId', 'creatorName', 'peerName', 'creatorAvatarColor', 'peerAvatarColor', 'creatorAvatarBase64', 'peerAvatarBase64', 'lastMessageText', 'lastMessageType', 'lastSenderId', 'hasUnreadSnapFor', 'hasUnreadChatFor', 'streakCount', 'wallpaperKey', 'wallpaperBase64', 'createdAt', 'updatedAt']) &&
                        isValidConversation(incoming());
 
       allow update: if isSignedIn() &&
@@ -228,6 +336,7 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        (
                          incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageType', 'lastSenderId', 'hasUnreadSnapFor', 'hasUnreadChatFor', 'streakCount', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['wallpaperKey', 'wallpaperBase64', 'updatedAt']) ||
                          (existing().memberUids.size() == 1 && incoming().diff(existing()).affectedKeys().hasOnly(['creatorName', 'peerName', 'creatorAvatarColor', 'peerAvatarColor', 'creatorAvatarBase64', 'peerAvatarBase64', 'updatedAt']))
                        );
 
@@ -244,7 +353,7 @@ service cloud.firestore {
                          (request.auth.uid in incoming().memberUids) &&
                          incoming().conversationId == conversationId &&
                          incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'memberUids', 'messageType', 'text', 'durationSeconds', 'savedInChat', 'viewedByUids', 'expired', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'memberUids', 'messageType', 'text', 'imageBase64', 'filterName', 'durationSeconds', 'savedInChat', 'viewedByUids', 'expired', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'memberUids', 'messageType', 'text', 'imageBase64', 'framesBase64', 'filterName', 'durationSeconds', 'savedInChat', 'viewedByUids', 'expired', 'replyToMessageId', 'replyToSenderName', 'replyToPreviewText', 'createdAt', 'updatedAt']) &&
                          isValidSnapMessage(incoming()) &&
                          exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
                          (request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberUids);
@@ -270,7 +379,7 @@ service cloud.firestore {
 
     // --- 5. STORIES ---
     match /stories/{storyId} {
-      allow get: if isSignedIn() && isValidId(storyId) && (request.auth.uid in existing().viewerUids);
+      allow get: if isSignedIn() && isValidId(storyId) && (resource == null || request.auth.uid in existing().viewerUids);
       allow list: if isSignedIn() && (request.auth.uid in resource.data.viewerUids);
 
       allow create: if isSignedIn() &&
@@ -278,7 +387,7 @@ service cloud.firestore {
                        incoming().authorId == request.auth.uid &&
                        (request.auth.uid in incoming().viewerUids) &&
                        incoming().keys().hasAll(['authorId', 'authorUsername', 'authorDisplayName', 'authorAvatarColor', 'viewerUids', 'seenByUids', 'caption', 'imageBase64', 'filterName', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorUsername', 'authorDisplayName', 'authorAvatarColor', 'authorAvatarBase64', 'viewerUids', 'seenByUids', 'caption', 'imageBase64', 'filterName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorUsername', 'authorDisplayName', 'authorAvatarColor', 'authorAvatarBase64', 'viewerUids', 'seenByUids', 'caption', 'imageBase64', 'filterName', 'songId', 'songTitle', 'songArtist', 'createdAt', 'updatedAt']) &&
                        isValidStory(incoming());
 
       allow update: if isSignedIn() &&
@@ -293,6 +402,122 @@ service cloud.firestore {
                        );
 
       allow delete: if isSignedIn() && isValidId(storyId) && existing().authorId == request.auth.uid;
+    }
+
+    // --- 6. REELS & COMMENTS ---
+    match /reels/{reelId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(reelId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['authorId', 'authorUsername', 'authorDisplayName', 'authorAvatarColor', 'caption', 'imageBase64', 'framesBase64', 'mediaKind', 'filterName', 'durationSeconds', 'likedByUids', 'likeCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorUsername', 'authorDisplayName', 'authorAvatarColor', 'authorAvatarBase64', 'caption', 'imageBase64', 'framesBase64', 'mediaKind', 'filterName', 'durationSeconds', 'songId', 'songTitle', 'songArtist', 'likedByUids', 'likeCount', 'commentCount', 'createdAt', 'updatedAt']) &&
+                       isValidReel(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(reelId) &&
+                       isValidReel(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (request.auth.uid == existing().authorId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'updatedAt'])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['likedByUids', 'likeCount', 'updatedAt']) &&
+                          incoming().likeCount == incoming().likedByUids.size()) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt'])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(reelId) && existing().authorId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn() && isValidId(reelId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(reelId) &&
+                         isValidId(commentId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().reelId == reelId &&
+                         incoming().keys().hasAll(['reelId', 'authorId', 'authorUsername', 'authorDisplayName', 'authorAvatarColor', 'text', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['reelId', 'authorId', 'authorUsername', 'authorDisplayName', 'authorAvatarColor', 'authorAvatarBase64', 'text', 'replyToCommentId', 'replyToUsername', 'replyToText', 'createdAt', 'updatedAt']) &&
+                         isValidReelComment(incoming()) &&
+                         exists(/databases/$(database)/documents/reels/$(reelId));
+
+        allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) && existing().authorId == request.auth.uid;
+      }
+    }
+
+    // --- 7. FOLLOWS ---
+    match /follows/{followId} {
+      allow get: if isSignedIn() && isValidId(followId) && (resource == null || request.auth.uid == existing().followerId || request.auth.uid == existing().followedId);
+      allow list: if isSignedIn() && (request.auth.uid == resource.data.followerId || request.auth.uid == resource.data.followedId);
+
+      allow create: if isSignedIn() &&
+                       isValidId(followId) &&
+                       incoming().followerId == request.auth.uid &&
+                       incoming().keys().hasAll(['followerId', 'followedId', 'followerUsername', 'followedUsername', 'followedDisplayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['followerId', 'followedId', 'followerUsername', 'followedUsername', 'followedDisplayName', 'createdAt', 'updatedAt']) &&
+                       isValidFollow(incoming());
+
+      allow delete: if isSignedIn() && isValidId(followId) && existing().followerId == request.auth.uid;
+    }
+
+    // --- 8. CALLS (1-on-1 Voice & Video Calls) ---
+    match /calls/{callId} {
+      allow get: if isSignedIn() && isValidId(callId) && (resource == null || request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(callId) &&
+                       incoming().callerId == request.auth.uid &&
+                       (request.auth.uid in incoming().memberUids) &&
+                       incoming().status == 'ringing' &&
+                       incoming().keys().hasAll(['memberUids', 'callerId', 'callerName', 'callerAvatarColor', 'calleeId', 'calleeName', 'calleeAvatarColor', 'callType', 'status', 'callerMicEnabled', 'callerCameraEnabled', 'calleeMicEnabled', 'calleeCameraEnabled', 'callerAudioSeq', 'calleeAudioSeq', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUids', 'callerId', 'callerName', 'callerAvatarColor', 'callerAvatarBase64', 'calleeId', 'calleeName', 'calleeAvatarColor', 'calleeAvatarBase64', 'callType', 'status', 'callerMicEnabled', 'callerCameraEnabled', 'calleeMicEnabled', 'calleeCameraEnabled', 'callerFrameBase64', 'calleeFrameBase64', 'callerAudioBase64', 'calleeAudioBase64', 'callerAudioSeq', 'calleeAudioSeq', 'createdAt', 'updatedAt']) &&
+                       isValidCallSession(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(callId) &&
+                       isValidCallSession(incoming()) &&
+                       (request.auth.uid in existing().memberUids) &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().callerId == existing().callerId &&
+                       incoming().calleeId == existing().calleeId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (request.auth.uid == existing().callerId &&
+                          (incoming().status == existing().status || incoming().status in ['ended', 'missed']) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'callType', 'callerMicEnabled', 'callerCameraEnabled', 'callerFrameBase64', 'callerAudioBase64', 'callerAudioSeq', 'updatedAt'])) ||
+                         (request.auth.uid == existing().calleeId &&
+                          (incoming().status == existing().status || incoming().status in ['active', 'declined', 'ended']) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'callType', 'calleeMicEnabled', 'calleeCameraEnabled', 'calleeFrameBase64', 'calleeAudioBase64', 'calleeAudioSeq', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(callId) && (request.auth.uid in existing().memberUids);
+    }
+
+    // --- 9. LOCATIONS (Friend-scoped live Snap Map with Ghost Mode delete) ---
+    match /locations/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (resource == null || request.auth.uid == userId || request.auth.uid in existing().viewerUids);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.viewerUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'username', 'displayName', 'avatarColor', 'latitude', 'longitude', 'viewerUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'username', 'displayName', 'avatarColor', 'avatarBase64', 'latitude', 'longitude', 'cityLabel', 'moodStatus', 'viewerUids', 'createdAt', 'updatedAt']) &&
+                       isValidUserLocation(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserLocation(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'avatarColor', 'avatarBase64', 'latitude', 'longitude', 'cityLabel', 'moodStatus', 'viewerUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
   }
 }

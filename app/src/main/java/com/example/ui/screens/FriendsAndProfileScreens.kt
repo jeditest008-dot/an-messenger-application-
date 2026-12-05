@@ -1,11 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,22 +21,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,34 +46,26 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import com.example.R
-import com.example.auth.GoogleAuthManager
 import com.example.data.model.Friendship
 import com.example.data.model.UserProfile
 import com.example.data.model.UsernameLookup
 import com.example.ui.components.FlashAvatar
-import com.example.ui.theme.AvatarPalette
 import com.example.ui.theme.FlashYellow
 import com.example.ui.theme.OnFlashYellow
 import com.example.ui.theme.SnapCoral
@@ -87,8 +73,6 @@ import com.example.ui.theme.SnapCyan
 import com.example.ui.theme.SnapEmerald
 import com.example.ui.viewmodel.FriendLookupState
 import com.example.ui.viewmodel.UiState
-import com.example.util.ImageCodec
-import kotlinx.coroutines.launch
 
 @Composable
 fun FriendsScreen(
@@ -96,11 +80,15 @@ fun FriendsScreen(
     myProfile: UserProfile?,
     friendshipsState: UiState<List<Friendship>>,
     lookupState: FriendLookupState,
+    processingIds: Set<String> = emptySet(),
+    favoriteFriendUids: Set<String> = emptySet(),
     onSearchUsername: (String) -> Unit,
     onSendRequest: (UsernameLookup) -> Unit,
     onAcceptRequest: (Friendship) -> Unit,
     onDeclineOrRemove: (Friendship) -> Unit,
+    onToggleFavorite: (String, String) -> Unit = { _, _ -> },
     onOpenChat: (Friendship) -> Unit,
+    onStartCall: (Friendship, Boolean) -> Unit = { _, _ -> },
     onBack: () -> Unit,
 ) {
     BackHandler { onBack() }
@@ -301,20 +289,78 @@ fun FriendsScreen(
                                 )
                             }
                             if (user.userId != currentUserId) {
-                                Button(
-                                    onClick = { onSendRequest(user) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = FlashYellow,
-                                        contentColor = OnFlashYellow
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("send_friend_request_button")
-                                ) {
-                                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(id = R.string.send_friend_request))
+                                val existingFriendship = (friendshipsState as? UiState.Success)?.data
+                                    ?.firstOrNull { it.friendUidFor(currentUserId) == user.userId }
+                                when {
+                                    existingFriendship?.status == "accepted" -> {
+                                        Button(
+                                            onClick = { onOpenChat(existingFriendship) },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = SnapCyan,
+                                                contentColor = OnFlashYellow
+                                            ),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("lookup_chat_button")
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Chat")
+                                        }
+                                    }
+                                    existingFriendship?.status == "pending" && existingFriendship.recipientId == currentUserId -> {
+                                        val isProcessing = existingFriendship.id in processingIds
+                                        Button(
+                                            onClick = { onAcceptRequest(existingFriendship) },
+                                            enabled = !isProcessing,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = SnapEmerald,
+                                                contentColor = OnFlashYellow
+                                            ),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("lookup_accept_friend_button")
+                                        ) {
+                                            if (isProcessing) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    color = OnFlashYellow,
+                                                    strokeWidth = 2.dp
+                                                )
+                                            } else {
+                                                Text(stringResource(id = R.string.accept_request))
+                                            }
+                                        }
+                                    }
+                                    existingFriendship?.status == "pending" -> {
+                                        OutlinedButton(
+                                            onClick = {},
+                                            enabled = false,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
+                                            Text("Requested")
+                                        }
+                                    }
+                                    else -> {
+                                        Button(
+                                            onClick = { onSendRequest(user) },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = FlashYellow,
+                                                contentColor = OnFlashYellow
+                                            ),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("send_friend_request_button")
+                                        ) {
+                                            Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(stringResource(id = R.string.send_friend_request))
+                                        }
+                                    }
                                 }
                             } else {
                                 Text("You", style = MaterialTheme.typography.labelMedium)
@@ -379,8 +425,10 @@ fun FriendsScreen(
                                                 )
                                             )
                                         }
+                                        val isProcessing = req.id in processingIds
                                         Button(
                                             onClick = { onAcceptRequest(req) },
+                                            enabled = !isProcessing,
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = SnapEmerald,
                                                 contentColor = OnFlashYellow
@@ -390,10 +438,19 @@ fun FriendsScreen(
                                                 .height(48.dp)
                                                 .testTag("accept_friend_button_${req.id}")
                                         ) {
-                                            Text(stringResource(id = R.string.accept_request))
+                                            if (isProcessing) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    color = OnFlashYellow,
+                                                    strokeWidth = 2.dp
+                                                )
+                                            } else {
+                                                Text(stringResource(id = R.string.accept_request))
+                                            }
                                         }
                                         IconButton(
                                             onClick = { onDeclineOrRemove(req) },
+                                            enabled = !isProcessing,
                                             modifier = Modifier.minimumInteractiveComponentSize()
                                         ) {
                                             Icon(Icons.Default.Close, contentDescription = stringResource(id = R.string.decline_request))
@@ -437,6 +494,7 @@ fun FriendsScreen(
                                         }
                                         OutlinedButton(
                                             onClick = { onDeclineOrRemove(req) },
+                                            enabled = req.id !in processingIds,
                                             modifier = Modifier.height(48.dp)
                                         ) {
                                             Text("Cancel")
@@ -463,9 +521,11 @@ fun FriendsScreen(
                             }
                         } else {
                             items(accepted, key = { "acc_${it.id}" }) { friend ->
+                                val friendUid = friend.friendUidFor(currentUserId)
                                 val name = friend.friendDisplayNameFor(currentUserId)
                                 val username = friend.friendUsernameFor(currentUserId)
                                 val color = friend.friendAvatarColorFor(currentUserId)
+                                val isFav = friendUid in favoriteFriendUids
                                 Surface(
                                     color = MaterialTheme.colorScheme.surface,
                                     shape = RoundedCornerShape(18.dp),
@@ -480,7 +540,7 @@ fun FriendsScreen(
                                             .fillMaxWidth()
                                             .padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         val avatarPhoto = friend.friendAvatarBase64For(currentUserId)
                                         FlashAvatar(
@@ -497,6 +557,42 @@ fun FriendsScreen(
                                             )
                                         }
                                         IconButton(
+                                            onClick = { onToggleFavorite(friendUid, name) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("favorite_friend_button_${friend.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
+                                                contentDescription = if (isFav) "Remove from favorite friends" else "Add to favorite friends",
+                                                tint = if (isFav) FlashYellow else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onStartCall(friend, false) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("friend_voice_call_${friend.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Call,
+                                                contentDescription = "${stringResource(id = R.string.voice_call)} $name",
+                                                tint = SnapEmerald
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onStartCall(friend, true) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("friend_video_call_${friend.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Videocam,
+                                                contentDescription = "${stringResource(id = R.string.video_call)} $name",
+                                                tint = SnapCyan
+                                            )
+                                        }
+                                        IconButton(
                                             onClick = { onOpenChat(friend) },
                                             modifier = Modifier.minimumInteractiveComponentSize()
                                         ) {
@@ -508,314 +604,6 @@ fun FriendsScreen(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun ProfileSheet(
-    profile: UserProfile?,
-    onSaveProfile: (displayName: String, realName: String, avatarColor: Long, avatarBase64: String?) -> Unit,
-    onBack: () -> Unit,
-) {
-    BackHandler { onBack() }
-
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-
-    var displayName by remember(profile?.displayName) { mutableStateOf(profile?.displayName ?: "") }
-    var realName by remember(profile?.realName) { mutableStateOf(profile?.realName ?: "") }
-    var avatarColor by remember(profile?.avatarColor) { mutableLongStateOf(profile?.avatarColor ?: 0L) }
-    var avatarBase64 by remember(profile?.avatarBase64) {
-        mutableStateOf(profile?.avatarBase64?.takeIf { it.isNotBlank() })
-    }
-    var isUploadingPhoto by remember { mutableStateOf(false) }
-    var photoError by remember { mutableStateOf<String?>(null) }
-
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri ->
-            if (uri != null) {
-                isUploadingPhoto = true
-                photoError = null
-                scope.launch {
-                    ImageCodec.encodeAvatarUriToBase64(context, uri)
-                        .onSuccess { encoded ->
-                            avatarBase64 = encoded
-                            isUploadingPhoto = false
-                        }
-                        .onFailure { err ->
-                            isUploadingPhoto = false
-                            photoError = err.localizedMessage ?: "Failed to load profile photo"
-                        }
-                }
-            }
-        }
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("profile_back_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Text(
-                    text = stringResource(id = R.string.my_profile),
-                    style = MaterialTheme.typography.headlineSmall
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 560.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.BottomEnd,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(enabled = !isUploadingPhoto) {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    }
-                    .testTag("profile_avatar_picker")
-            ) {
-                FlashAvatar(
-                    displayName = displayName.ifBlank { profile?.displayName ?: "F" },
-                    avatarColorIndex = avatarColor,
-                    avatarBase64 = avatarBase64,
-                    size = 92.dp
-                )
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(FlashYellow)
-                        .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isUploadingPhoto) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = OnFlashYellow,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.CameraAlt,
-                            contentDescription = stringResource(id = R.string.change_photo),
-                            tint = OnFlashYellow,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    enabled = !isUploadingPhoto,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("profile_change_photo_button")
-                ) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(id = R.string.change_photo))
-                }
-                if (!avatarBase64.isNullOrBlank()) {
-                    TextButton(
-                        onClick = { avatarBase64 = null },
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("profile_remove_photo_button")
-                    ) {
-                        Icon(
-                            Icons.Default.DeleteOutline,
-                            contentDescription = null,
-                            tint = SnapCoral,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(id = R.string.remove_photo),
-                            color = SnapCoral
-                        )
-                    }
-                }
-            }
-
-            if (photoError != null) {
-                Text(
-                    text = photoError!!,
-                    style = MaterialTheme.typography.bodySmall.copy(color = SnapCoral)
-                )
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = displayName.ifBlank { profile?.displayName ?: "FlashUser" },
-                    style = MaterialTheme.typography.headlineMedium
-                )
-                if (realName.isNotBlank()) {
-                    Text(
-                        text = realName,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    )
-                }
-                Text(
-                    text = "@${profile?.username ?: "flashuser"}",
-                    style = MaterialTheme.typography.titleMedium.copy(color = SnapCyan)
-                )
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Default.Bolt, contentDescription = null, tint = FlashYellow)
-                        Text(
-                            text = stringResource(id = R.string.snap_score_label),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                    Text(
-                        text = "${profile?.snapScore ?: 0L}",
-                        style = MaterialTheme.typography.headlineSmall.copy(color = FlashYellow)
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = realName,
-                onValueChange = { if (it.length <= 60) realName = it },
-                label = { Text(stringResource(id = R.string.real_name_label)) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("profile_real_name_input")
-            )
-
-            OutlinedTextField(
-                value = displayName,
-                onValueChange = { if (it.length <= 50) displayName = it },
-                label = { Text(stringResource(id = R.string.display_name_label)) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("profile_display_name_input")
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                AvatarPalette.forEachIndexed { index, color ->
-                    val selected = avatarColor.toInt() == index
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                            .then(
-                                if (selected) Modifier.border(3.dp, Color.White, CircleShape) else Modifier
-                            )
-                            .clickable { avatarColor = index.toLong() }
-                            .testTag("avatar_color_$index"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (selected) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = OnFlashYellow)
-                        }
-                    }
-                }
-            }
-
-            Button(
-                onClick = { onSaveProfile(displayName, realName, avatarColor, avatarBase64) },
-                enabled = displayName.isNotBlank() && !isUploadingPhoto,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = FlashYellow,
-                    contentColor = OnFlashYellow
-                ),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("profile_save_button")
-            ) {
-                Text(
-                    text = stringResource(id = R.string.save_profile),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
-            }
-
-            OutlinedButton(
-                onClick = {
-                    GoogleAuthManager.signOut(credentialManager, scope)
-                },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("profile_sign_out_button")
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = SnapCoral)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(id = R.string.sign_out),
-                    style = MaterialTheme.typography.labelLarge.copy(color = SnapCoral)
-                )
             }
         }
     }

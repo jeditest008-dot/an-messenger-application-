@@ -29,9 +29,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -60,6 +64,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -67,11 +72,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.audio.FlashMusicCatalog
+import com.example.audio.FlashMusicPlayer
 import com.example.data.model.SnapMessage
 import com.example.data.model.Story
 import com.example.data.model.UserProfile
 import com.example.ui.components.FilteredSnapImage
 import com.example.ui.components.FlashAvatar
+import com.example.ui.components.SongBadgePill
 import com.example.ui.theme.FlashYellow
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.OnFlashYellow
@@ -316,6 +324,25 @@ fun StoriesScreen(
                                                     maxLines = 2
                                                 )
                                             }
+                                            if (!latest.songTitle.isNullOrBlank()) {
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.MusicNote,
+                                                        contentDescription = null,
+                                                        tint = FlashYellow,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Text(
+                                                        text = "${latest.songTitle} · ${latest.songArtist ?: ""}",
+                                                        style = MaterialTheme.typography.labelSmall.copy(color = FlashYellow),
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -509,19 +536,38 @@ fun StoryFullViewer(
     onReplyToStory: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    BackHandler { onClose() }
+    BackHandler {
+        FlashMusicPlayer.stop()
+        onClose()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { FlashMusicPlayer.stop() }
+    }
 
     var currentIndex by remember(group.authorId) { mutableIntStateOf(0) }
     val stories = group.stories
     if (stories.isEmpty()) {
+        FlashMusicPlayer.stop()
         onClose()
         return
     }
     val safeIndex = currentIndex.coerceIn(0, stories.lastIndex)
     val story = stories[safeIndex]
+    val context = LocalContext.current
     var progress by remember(story.id) { mutableFloatStateOf(0f) }
     var replyText by remember { mutableStateOf("") }
     var paused by remember { mutableStateOf(false) }
+    var isMuted by remember { mutableStateOf(false) }
+
+    LaunchedEffect(story.id, story.songId, isMuted, paused) {
+        val song = FlashMusicCatalog.findById(story.songId)
+        if (song != null && !isMuted && !paused) {
+            FlashMusicPlayer.play(context, song)
+        } else {
+            FlashMusicPlayer.stop()
+        }
+    }
 
     LaunchedEffect(story.id) {
         onMarkSeen(story)
@@ -539,6 +585,7 @@ fun StoryFullViewer(
         if (safeIndex < stories.lastIndex) {
             currentIndex = safeIndex + 1
         } else {
+            FlashMusicPlayer.stop()
             onClose()
         }
     }
@@ -655,6 +702,21 @@ fun StoryFullViewer(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!story.songId.isNullOrBlank()) {
+                        IconButton(
+                            onClick = { isMuted = !isMuted },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("story_mute_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = if (isMuted) "Unmute story song" else "Mute story song",
+                                tint = FlashYellow
+                            )
+                        }
+                    }
+
                     if (story.authorId == currentUserId) {
                         Surface(
                             color = Color.Black.copy(alpha = 0.5f),
@@ -680,7 +742,10 @@ fun StoryFullViewer(
                         IconButton(
                             onClick = {
                                 onDeleteStory(story.id)
-                                if (stories.size <= 1) onClose()
+                                if (stories.size <= 1) {
+                                    FlashMusicPlayer.stop()
+                                    onClose()
+                                }
                             },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -695,7 +760,10 @@ fun StoryFullViewer(
                     }
 
                     IconButton(
-                        onClick = onClose,
+                        onClick = {
+                            FlashMusicPlayer.stop()
+                            onClose()
+                        },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("close_story_viewer_button")
@@ -710,7 +778,7 @@ fun StoryFullViewer(
             }
         }
 
-        // Caption + Reply Bar
+        // Song + Caption + Reply Bar
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -719,8 +787,19 @@ fun StoryFullViewer(
                     Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))
                 )
                 .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (!story.songTitle.isNullOrBlank()) {
+                SongBadgePill(
+                    songTitle = story.songTitle,
+                    songArtist = story.songArtist ?: "FlashMusic",
+                    isMuted = isMuted,
+                    onToggleMute = { isMuted = !isMuted },
+                    modifier = Modifier.testTag("story_song_badge")
+                )
+            }
+
             if (story.caption.isNotBlank()) {
                 Text(
                     text = story.caption,

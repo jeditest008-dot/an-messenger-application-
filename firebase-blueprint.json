@@ -37,6 +37,19 @@
           "type": "integer",
           "description": "Cumulative FlashScore activity counter."
         },
+        "favoriteFriendUids": {
+          "type": "array",
+          "description": "List of user IDs marked as favorite friends by this user."
+        },
+        "bannerKey": {
+          "type": "string",
+          "enum": ["midnight_flash", "neon_sunset", "cyber_aurora", "emerald_wave", "golden_grid", "obsidian_carbon", "custom"],
+          "description": "Selected in-app or custom profile banner preset key."
+        },
+        "bannerBase64": {
+          "type": "string",
+          "description": "Optional compressed Base64 JPEG custom profile banner picture."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -68,6 +81,11 @@
         "displayName": { "type": "string" },
         "avatarColor": { "type": "integer" },
         "avatarBase64": { "type": "string" },
+        "bannerKey": {
+          "type": "string",
+          "enum": ["midnight_flash", "neon_sunset", "cyber_aurora", "emerald_wave", "golden_grid", "obsidian_carbon", "custom"]
+        },
+        "bannerBase64": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -130,11 +148,13 @@
         "creatorAvatarBase64": { "type": "string" },
         "peerAvatarBase64": { "type": "string" },
         "lastMessageText": { "type": "string" },
-        "lastMessageType": { "type": "string", "enum": ["text", "snap"] },
+        "lastMessageType": { "type": "string", "enum": ["text", "snap", "video"] },
         "lastSenderId": { "type": "string" },
         "hasUnreadSnapFor": { "type": "string" },
         "hasUnreadChatFor": { "type": "string" },
         "streakCount": { "type": "integer" },
+        "wallpaperKey": { "type": "string", "enum": ["default", "midnight", "sunset", "ocean", "aurora", "emerald", "custom"] },
+        "wallpaperBase64": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -165,14 +185,18 @@
         "senderId": { "type": "string" },
         "senderName": { "type": "string" },
         "memberUids": { "type": "array" },
-        "messageType": { "type": "string", "enum": ["text", "snap"] },
+        "messageType": { "type": "string", "enum": ["text", "snap", "video"] },
         "text": { "type": "string" },
         "imageBase64": { "type": "string" },
+        "framesBase64": { "type": "array" },
         "filterName": { "type": "string", "enum": ["normal", "sunset", "cyan", "noir"] },
         "durationSeconds": { "type": "integer" },
         "savedInChat": { "type": "boolean" },
         "viewedByUids": { "type": "array" },
         "expired": { "type": "boolean" },
+        "replyToMessageId": { "type": "string" },
+        "replyToSenderName": { "type": "string" },
+        "replyToPreviewText": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -206,6 +230,9 @@
         "caption": { "type": "string" },
         "imageBase64": { "type": "string" },
         "filterName": { "type": "string", "enum": ["normal", "sunset", "cyan", "noir"] },
+        "songId": { "type": "string" },
+        "songTitle": { "type": "string" },
+        "songArtist": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -219,6 +246,179 @@
         "caption",
         "imageBase64",
         "filterName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Reel": {
+      "title": "Reel",
+      "description": "Short vertical photo or video-frame reel with optional soundtrack, filter, caption, and likes.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorDisplayName": { "type": "string" },
+        "authorAvatarColor": { "type": "integer" },
+        "authorAvatarBase64": { "type": "string" },
+        "caption": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "framesBase64": { "type": "array" },
+        "mediaKind": { "type": "string", "enum": ["photo", "video"] },
+        "filterName": { "type": "string", "enum": ["normal", "sunset", "cyan", "noir"] },
+        "durationSeconds": { "type": "integer" },
+        "songId": { "type": "string" },
+        "songTitle": { "type": "string" },
+        "songArtist": { "type": "string" },
+        "likedByUids": { "type": "array" },
+        "likeCount": { "type": "integer" },
+        "commentCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorId",
+        "authorUsername",
+        "authorDisplayName",
+        "authorAvatarColor",
+        "caption",
+        "imageBase64",
+        "framesBase64",
+        "mediaKind",
+        "filterName",
+        "durationSeconds",
+        "likedByUids",
+        "likeCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReelComment": {
+      "title": "ReelComment",
+      "description": "Public comment on a Reel authored by a signed-in FlashChat user.",
+      "type": "object",
+      "properties": {
+        "reelId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorDisplayName": { "type": "string" },
+        "authorAvatarColor": { "type": "integer" },
+        "authorAvatarBase64": { "type": "string" },
+        "text": { "type": "string" },
+        "replyToCommentId": { "type": "string" },
+        "replyToUsername": { "type": "string" },
+        "replyToText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reelId",
+        "authorId",
+        "authorUsername",
+        "authorDisplayName",
+        "authorAvatarColor",
+        "text",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "One-way creator follow relationship between signed-in users.",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string" },
+        "followedId": { "type": "string" },
+        "followerUsername": { "type": "string" },
+        "followedUsername": { "type": "string" },
+        "followedDisplayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "followerId",
+        "followedId",
+        "followerUsername",
+        "followedUsername",
+        "followedDisplayName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "Real-time 1-on-1 voice and video call signaling and compressed media state between two users.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "callerId": { "type": "string" },
+        "callerName": { "type": "string" },
+        "callerAvatarColor": { "type": "integer" },
+        "callerAvatarBase64": { "type": "string" },
+        "calleeId": { "type": "string" },
+        "calleeName": { "type": "string" },
+        "calleeAvatarColor": { "type": "integer" },
+        "calleeAvatarBase64": { "type": "string" },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "status": { "type": "string", "enum": ["ringing", "active", "ended", "declined", "missed"] },
+        "callerMicEnabled": { "type": "boolean" },
+        "callerCameraEnabled": { "type": "boolean" },
+        "calleeMicEnabled": { "type": "boolean" },
+        "calleeCameraEnabled": { "type": "boolean" },
+        "callerFrameBase64": { "type": "string" },
+        "calleeFrameBase64": { "type": "string" },
+        "callerAudioBase64": { "type": "string" },
+        "calleeAudioBase64": { "type": "string" },
+        "callerAudioSeq": { "type": "integer" },
+        "calleeAudioSeq": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberUids",
+        "callerId",
+        "callerName",
+        "callerAvatarColor",
+        "calleeId",
+        "calleeName",
+        "calleeAvatarColor",
+        "callType",
+        "status",
+        "callerMicEnabled",
+        "callerCameraEnabled",
+        "calleeMicEnabled",
+        "calleeCameraEnabled",
+        "callerAudioSeq",
+        "calleeAudioSeq",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserLocation": {
+      "title": "UserLocation",
+      "description": "Friend-scoped live Snap Map coordinates and mood status, deleted when Ghost Mode is enabled.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarColor": { "type": "integer" },
+        "avatarBase64": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "cityLabel": { "type": "string" },
+        "moodStatus": { "type": "string" },
+        "viewerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "username",
+        "displayName",
+        "avatarColor",
+        "latitude",
+        "longitude",
+        "viewerUids",
         "createdAt",
         "updatedAt"
       ]
@@ -247,7 +447,27 @@
     },
     "/stories/{storyId}": {
       "schema": { "$ref": "#/entities/Story" },
-      "description": "Friend-visible photo stories scoped by viewerUids."
+      "description": "Friend-visible photo stories scoped by viewerUids with optional soundtrack."
+    },
+    "/reels/{reelId}": {
+      "schema": { "$ref": "#/entities/Reel" },
+      "description": "Community vertical reels feed visible to signed-in users."
+    },
+    "/reels/{reelId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/ReelComment" },
+      "description": "Comments on a specific Reel."
+    },
+    "/follows/{followId}": {
+      "schema": { "$ref": "#/entities/Follow" },
+      "description": "Creator follow relationships scoped to follower or followed user."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallSession" },
+      "description": "1-on-1 voice and video call sessions scoped strictly to memberUids."
+    },
+    "/locations/{userId}": {
+      "schema": { "$ref": "#/entities/UserLocation" },
+      "description": "Friend-scoped live Snap Map locations deleted automatically on Ghost Mode."
     }
   }
 }

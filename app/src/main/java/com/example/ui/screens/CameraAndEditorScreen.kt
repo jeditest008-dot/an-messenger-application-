@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FlipCameraAndroid
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Timer
@@ -89,10 +90,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
+import com.example.audio.FlashMusicPlayer
+import com.example.audio.FlashSong
 import com.example.data.model.Conversation
 import com.example.data.model.SnapFilter
 import com.example.ui.components.FilteredSnapImage
 import com.example.ui.components.FlashAvatar
+import com.example.ui.components.SongBadgePill
+import com.example.ui.components.SongPickerOverlay
 import com.example.ui.theme.FlashYellow
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.OnFlashYellow
@@ -455,33 +460,53 @@ fun SnapEditorOverlay(
     currentUserId: String,
     conversations: List<Conversation>,
     preselectedConversationId: String?,
+    defaultPostToReels: Boolean = false,
     isSending: Boolean,
     onDiscard: () -> Unit,
     onSendSnap: (
         targetConversationIds: Set<String>,
         postToMyStory: Boolean,
+        postToReels: Boolean,
         caption: String,
         filter: SnapFilter,
         durationSeconds: Long,
+        selectedSong: FlashSong?,
     ) -> Unit,
 ) {
-    BackHandler { onDiscard() }
+    BackHandler {
+        FlashMusicPlayer.stop()
+        onDiscard()
+    }
 
+    DisposableEffect(Unit) {
+        onDispose { FlashMusicPlayer.stop() }
+    }
+
+    val context = LocalContext.current
     var caption by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(SnapFilter.NORMAL) }
     var durationSeconds by remember { mutableLongStateOf(5L) }
-    var showSendToSheet by remember { mutableStateOf(false) }
+    var selectedSong by remember { mutableStateOf<FlashSong?>(null) }
+    var showSongPicker by remember { mutableStateOf(false) }
+    var showSendToSheet by remember(defaultPostToReels) { mutableStateOf(defaultPostToReels) }
     var postToStory by remember { mutableStateOf(false) }
-    var selectedConvIds by remember(preselectedConversationId) {
+    var postToReels by remember(defaultPostToReels) { mutableStateOf(defaultPostToReels) }
+    var selectedConvIds by remember(preselectedConversationId, defaultPostToReels) {
         mutableStateOf(
             if (preselectedConversationId != null) setOf(preselectedConversationId) else emptySet()
         )
     }
 
-    LaunchedEffect(conversations, preselectedConversationId) {
-        if (selectedConvIds.isEmpty() && conversations.isNotEmpty() && preselectedConversationId == null) {
+    LaunchedEffect(conversations, preselectedConversationId, defaultPostToReels) {
+        if (!defaultPostToReels && selectedConvIds.isEmpty() && conversations.isNotEmpty() && preselectedConversationId == null) {
             selectedConvIds = setOf(conversations.first().id)
         }
+    }
+
+    LaunchedEffect(selectedSong?.id, showSongPicker) {
+        if (showSongPicker) return@LaunchedEffect
+        val song = selectedSong
+        if (song != null) FlashMusicPlayer.play(context, song) else FlashMusicPlayer.stop()
     }
 
     Box(
@@ -503,58 +528,112 @@ fun SnapEditorOverlay(
                 .clip(RoundedCornerShape(24.dp))
         )
 
-        // Top Bar (Discard + Timer Pills)
-        Row(
+        // Top Bar (Discard + Song Picker + Timer Pills)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            IconButton(
-                onClick = onDiscard,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .testTag("snap_editor_discard_button")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(imageVector = Icons.Default.Close, contentDescription = "Discard", tint = Color.White)
+                IconButton(
+                    onClick = {
+                        FlashMusicPlayer.stop()
+                        onDiscard()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .testTag("snap_editor_discard_button")
+                ) {
+                    Icon(imageVector = Icons.Default.Close, contentDescription = "Discard", tint = Color.White)
+                }
+
+                Surface(
+                    color = Color.Black.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Timer,
+                            contentDescription = "Snap duration",
+                            tint = FlashYellow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        listOf(3L, 5L, 10L).forEach { sec ->
+                            val active = durationSeconds == sec
+                            Surface(
+                                color = if (active) FlashYellow else Color.Transparent,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { durationSeconds = sec }
+                                    .testTag("snap_timer_${sec}s")
+                            ) {
+                                Text(
+                                    text = "${sec}s",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = if (active) OnFlashYellow else Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
-            Surface(
-                color = Color.Black.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(50)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Timer,
-                        contentDescription = "Snap duration",
-                        tint = FlashYellow,
-                        modifier = Modifier.size(16.dp)
+                if (selectedSong != null) {
+                    SongBadgePill(
+                        songTitle = selectedSong!!.title,
+                        songArtist = selectedSong!!.artist,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { showSongPicker = true }
+                            .testTag("snap_add_song_button")
                     )
-                    listOf(3L, 5L, 10L).forEach { sec ->
-                        val active = durationSeconds == sec
-                        Surface(
-                            color = if (active) FlashYellow else Color.Transparent,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { durationSeconds = sec }
-                                .testTag("snap_timer_${sec}s")
+                } else {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable { showSongPicker = true }
+                            .testTag("snap_add_song_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = FlashYellow,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Text(
-                                text = "${sec}s",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = if (active) OnFlashYellow else Color.White,
+                                text = stringResource(id = R.string.add_song),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = Color.White,
                                     fontWeight = FontWeight.Bold
-                                ),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
                             )
                         }
                     }
@@ -619,7 +698,8 @@ fun SnapEditorOverlay(
             ) {
                 OutlinedButton(
                     onClick = {
-                        onSendSnap(emptySet(), true, caption, selectedFilter, durationSeconds)
+                        FlashMusicPlayer.stop()
+                        onSendSnap(emptySet(), true, false, caption, selectedFilter, durationSeconds, selectedSong)
                     },
                     enabled = !isSending,
                     shape = RoundedCornerShape(16.dp),
@@ -702,30 +782,58 @@ fun SnapEditorOverlay(
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(16.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = stringResource(id = R.string.my_story),
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(
-                                        text = "Visible to friends for 24h",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = stringResource(id = R.string.my_story),
+                                            style = MaterialTheme.typography.titleMedium
                                         )
+                                        Text(
+                                            text = "Visible to friends for 24h",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        )
+                                    }
+                                    Switch(
+                                        checked = postToStory,
+                                        onCheckedChange = { postToStory = it },
+                                        colors = SwitchDefaults.colors(checkedTrackColor = FlashYellow)
                                     )
                                 }
-                                Switch(
-                                    checked = postToStory,
-                                    onCheckedChange = { postToStory = it },
-                                    colors = SwitchDefaults.colors(checkedTrackColor = FlashYellow)
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = stringResource(id = R.string.post_reel),
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = "Share in the public FlashChat Reels feed",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        )
+                                    }
+                                    Switch(
+                                        checked = postToReels,
+                                        onCheckedChange = { postToReels = it },
+                                        colors = SwitchDefaults.colors(checkedTrackColor = FlashYellow),
+                                        modifier = Modifier.testTag("send_to_reels_switch")
+                                    )
+                                }
                             }
                         }
 
@@ -783,15 +891,18 @@ fun SnapEditorOverlay(
 
                         Button(
                             onClick = {
+                                FlashMusicPlayer.stop()
                                 onSendSnap(
                                     selectedConvIds,
                                     postToStory,
+                                    postToReels,
                                     caption,
                                     selectedFilter,
-                                    durationSeconds
+                                    durationSeconds,
+                                    selectedSong
                                 )
                             },
-                            enabled = !isSending && (selectedConvIds.isNotEmpty() || postToStory),
+                            enabled = !isSending && (selectedConvIds.isNotEmpty() || postToStory || postToReels),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = FlashYellow,
                                 contentColor = OnFlashYellow
@@ -806,7 +917,11 @@ fun SnapEditorOverlay(
                                 CircularProgressIndicator(modifier = Modifier.size(22.dp), color = OnFlashYellow)
                             } else {
                                 Text(
-                                    text = stringResource(id = R.string.send_snap),
+                                    text = if (postToReels && selectedConvIds.isEmpty() && !postToStory) {
+                                        stringResource(id = R.string.post_reel)
+                                    } else {
+                                        stringResource(id = R.string.send_snap)
+                                    },
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                 )
                             }
@@ -814,6 +929,14 @@ fun SnapEditorOverlay(
                     }
                 }
             }
+        }
+
+        if (showSongPicker) {
+            SongPickerOverlay(
+                selectedSong = selectedSong,
+                onSelectSong = { selectedSong = it },
+                onDismiss = { showSongPicker = false }
+            )
         }
     }
 }
